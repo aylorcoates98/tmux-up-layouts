@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+layout_dir=${TMUX_UP_LAYOUT_DIR:-$script_dir/../layouts}
+
+# shellcheck source=../lib/layout.sh
+. "$script_dir/../lib/layout.sh"
+
+usage() {
+  cat <<'USAGE'
+tmux-up - boot tmux sessions from versioned layout files
+
+usage: tmux-up --layout NAME [--session NAME] [--dry-run] [--no-attach]
+
+options:
+  --layout NAME   layout file to load, with or without .yaml
+  --session NAME  override the session name from the layout
+  --dry-run       print the tmux commands instead of running them
+  --no-attach     build the session but stay detached
+  -h, --help      show this help
+USAGE
+}
+
+resolve_layout() {
+  local name=$1
+  case $name in
+    */*) printf '%s' "$name" ;;
+    *.yaml) printf '%s/%s' "$layout_dir" "$name" ;;
+    *) printf '%s/%s.yaml' "$layout_dir" "$name" ;;
+  esac
+}
+
+main() {
+  local layout="" session="" dry_run=0 attach_override=""
+  local file plan command_line
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --layout)
+        [[ $# -ge 2 ]] || die "--layout needs a value"
+        layout=$2
+        shift 2
+        ;;
+      --layout=*) layout=${1#*=}; shift ;;
+      --session)
+        [[ $# -ge 2 ]] || die "--session needs a value"
+        session=$2
+        shift 2
+        ;;
+      --session=*) session=${1#*=}; shift ;;
+      --dry-run) dry_run=1; shift ;;
+      --no-attach) attach_override="false"; shift ;;
+      -h|--help) usage; return 0 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  [[ -n $layout ]] || die "no layout given, try --help"
+  file=$(resolve_layout "$layout")
+  parse_layout "$file"
+  if [[ -n $session ]]; then
+    SESSION=$session
+  fi
+  if [[ -n $attach_override ]]; then
+    ATTACH=$attach_override
+  fi
+  plan=$(plan_layout "$ATTACH")
+  if [[ $dry_run -eq 1 ]]; then
+    printf '%s\n' "$plan"
+    return 0
+  fi
+  command -v tmux >/dev/null 2>&1 || die "tmux is not installed"
+  if tmux has-session -t "$SESSION" 2>/dev/null; then
+    die "session already running: $SESSION"
+  fi
+  while IFS= read -r command_line; do
+    [[ -z $command_line ]] && continue
+    eval "$command_line"
+  done <<< "$plan"
+}
+
+main "$@"

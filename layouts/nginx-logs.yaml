@@ -1,0 +1,15 @@
+# nginx log tailing, one window per job
+session: nginx-logs
+root: /srv/nginx
+attach: true
+windows:
+  - name: logs
+    layout: main-vertical
+    panes:
+      - "tail -F /var/log/nginx/access.log"
+      - "tail -F /var/log/nginx/error.log"
+  - name: watch
+    layout: tiled
+    panes:
+      - "watch -n 5 wc -l /var/log/nginx/access.log"
+      - "bash"

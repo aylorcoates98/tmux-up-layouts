@@ -1,0 +1,15 @@
+# api editing session with logs beside the shell
+session: api-stack
+root: $HOME/src/api
+attach: true
+windows:
+  - name: api
+    layout: main-horizontal
+    panes:
+      - "nvim ."
+      - "git status --short"
+  - name: logs
+    layout: tiled
+    panes:
+      - "tail -F var/api.log"
+      - "bash"
